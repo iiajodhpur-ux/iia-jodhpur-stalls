@@ -1,1 +1,364 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IIA Jodhpur Centre – Interactive Stall Booking Map</title>
 
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            sand: '#F5F1EB',
+            ink: '#2D2A26',
+            muted: '#6B645B',
+            line: '#E0D9CE',
+            accent: '#8C6245',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      background-color: #F5F1EB;
+      color: #2D2A26;
+      font-family: 'Inter', sans-serif;
+    }
+    /* Custom Scrollbar for Floor Plan & Tables */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #F5F1EB; }
+    ::-webkit-scrollbar-thumb { background: #D1C8BA; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #B8AD9C; }
+
+    .stall-tile {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+    .stall-tile:hover {
+      transform: scale(1.07);
+      z-index: 20;
+      box-shadow: 0 4px 12px rgba(45, 42, 38, 0.22);
+    }
+    .drawer-enter {
+      animation: slideIn 0.2s ease-out forwards;
+    }
+    @keyframes slideIn {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-xl shadow-lg text-sm font-medium items-center gap-2 border transition-all"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-line sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-accent text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="building-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-ink leading-tight">
+            IIA Jodhpur Centre – Interactive Stall Booking Map
+          </h1>
+          <div class="text-xs text-muted flex flex-wrap items-center gap-2 mt-0.5">
+            <span>Two Domes (60×30 m &amp; 60×20 m) • 113 Total Units</span>
+            <span id="sync-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sand border border-line">
+              <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span id="sync-text">Local Mode</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Edit PIN Lock Button -->
+        <button id="pin-btn" onclick="handlePinButton()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-line bg-sand hover:bg-[#EAE3D8] transition">
+          <i data-lucide="unlock" id="pin-icon" class="w-3.5 h-3.5 text-emerald-700"></i>
+          <span id="pin-label">Edit Mode</span>
+        </button>
+
+        <!-- GST Toggle -->
+        <button id="gst-btn" onclick="toggleGST()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-ink text-white border-ink">
+          Incl. 18% GST
+        </button>
+
+        <!-- Settings Modal Button -->
+        <button onclick="openSettingsModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-line bg-white hover:bg-sand transition" title="Firebase & PIN Settings">
+          <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Settings</span>
+        </button>
+
+        <!-- Navigation Tabs -->
+        <div class="flex bg-sand p-1 rounded-lg border border-line">
+          <button onclick="switchTab('map')" data-tab="map" class="tab-btn flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition bg-white text-ink shadow-sm border border-line">
+            <i data-lucide="map" class="w-3.5 h-3.5"></i> Floor Plan
+          </button>
+          <button onclick="switchTab('table')" data-tab="table" class="tab-btn flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition text-muted hover:text-ink">
+            <i data-lucide="table" class="w-3.5 h-3.5"></i> Inventory
+          </button>
+          <button onclick="switchTab('log')" data-tab="log" class="tab-btn flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition text-muted hover:text-ink">
+            <i data-lucide="activity" class="w-3.5 h-3.5"></i> Activity Log
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 pb-12 space-y-5 flex-1">
+
+    <!-- Live KPI Dashboard -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div class="bg-white rounded-xl p-4 border border-line shadow-sm">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-accent">Stalls Available</div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="kpi-avail" class="text-2xl font-extrabold text-ink">113 / 113</span>
+          <span class="text-xs text-muted">total</span>
+        </div>
+        <div id="kpi-counts" class="mt-1 text-xs text-muted">
+          <strong>99 / 99</strong> std • 0 hold • 0 booked
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 border border-line shadow-sm">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-accent">Booked Revenue</div>
+        <div id="kpi-booked-rev" class="mt-1 text-2xl font-extrabold text-ink">₹0</div>
+        <div id="kpi-rev-sub" class="mt-1 text-xs text-muted">Includes 18% GST</div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 border border-line shadow-sm">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-accent">Advance Received / Balance</div>
+        <div id="kpi-advance" class="mt-1 text-2xl font-extrabold text-emerald-700">₹0</div>
+        <div id="kpi-balance" class="mt-1 text-xs text-muted">Balance Due: ₹0</div>
+        <div id="kpi-overpaid-badge" class="hidden mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
+          Extra Paid: ₹0
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 border border-line shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-accent">Occupancy</span>
+          <span id="kpi-occ-pct" class="text-sm font-extrabold text-ink">0.0%</span>
+        </div>
+        <div class="w-full h-3 bg-sand rounded-full overflow-hidden border border-line my-2">
+          <div id="kpi-occ-bar" class="h-full bg-accent transition-all duration-500" style="width: 0%"></div>
+        </div>
+        <div id="kpi-potential" class="text-[11px] text-muted">Potential: ₹0</div>
+      </div>
+    </section>
+
+    <!-- Filters & Search -->
+    <section class="bg-white rounded-xl p-3.5 border border-line shadow-sm flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1 bg-sand p-1 rounded-lg border border-line" id="status-filter-group">
+          <button onclick="setStatusFilter('All')" data-status="All" class="sf-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-ink text-white">All</button>
+          <button onclick="setStatusFilter('Available')" data-status="Available" class="sf-btn px-2.5 py-1 rounded-md text-xs font-semibold text-muted hover:text-ink">Available</button>
+          <button onclick="setStatusFilter('Reserved')" data-status="Reserved" class="sf-btn px-2.5 py-1 rounded-md text-xs font-semibold text-muted hover:text-ink">Hold</button>
+          <button onclick="setStatusFilter('Booked')" data-status="Booked" class="sf-btn px-2.5 py-1 rounded-md text-xs font-semibold text-muted hover:text-ink">Booked</button>
+        </div>
+
+        <select id="category-filter" onchange="setCategoryFilter(this.value)" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-sand border border-line text-ink focus:outline-none focus:ring-2 focus:ring-accent">
+          <option value="All">All Stall Types (113)</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1 lg:w-64">
+          <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8C8478]"></i>
+          <input id="search-input" oninput="setSearchQuery(this.value)" type="text" placeholder="Search Stall #, Client or Company…" class="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-sand border border-line focus:outline-none focus:ring-2 focus:ring-accent" />
+        </div>
+        <button id="clear-filters-btn" onclick="clearFilters()" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-semibold text-accent border border-line hover:bg-sand">
+          Clear
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 1: FLOOR PLAN MAP ===================== -->
+    <section id="tab-map" class="space-y-4">
+      <!-- Legend, Toggles & Zoom -->
+      <div class="bg-white rounded-xl p-3.5 border border-line flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="multiselect-btn" onclick="toggleMultiSelect()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition bg-sand text-ink border-line hover:bg-[#EAE3D8]">
+              <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+              <span id="multiselect-label">Multi-Select Mode</span>
+            </button>
+            <button id="shownames-btn" onclick="toggleShowNames()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-ink text-white border-ink">
+              <i data-lucide="type" class="w-3.5 h-3.5"></i>
+              <span>Show Names on Map</span>
+            </button>
+            <span class="hidden md:inline-block text-[11px] text-muted ml-1">Tip: Shift+Click any stall to multi-select</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="changeZoom(-0.1)" class="p-1.5 rounded-md bg-sand border border-line hover:bg-[#EAE3D8]" title="Zoom Out">
+              <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+            </button>
+            <span id="zoom-label" class="text-xs font-bold w-12 text-center">100%</span>
+            <button onclick="changeZoom(0.1)" class="p-1.5 rounded-md bg-sand border border-line hover:bg-[#EAE3D8]" title="Zoom In">
+              <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+            </button>
+            <button onclick="resetZoom()" class="p-1.5 rounded-md bg-sand border border-line hover:bg-[#EAE3D8]" title="Reset Zoom">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <div id="legend-container" class="flex flex-wrap gap-x-3 gap-y-1.5 text-[11px]"></div>
+      </div>
+
+      <!-- Schematic Map Container -->
+      <div class="bg-white rounded-xl border border-line shadow-sm overflow-auto p-4 sm:p-6">
+        <div id="map-canvas" class="space-y-6 transition-transform duration-150" style="transform-origin: top left; min-width: 840px;">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 2: INVENTORY TABLE ===================== -->
+    <section id="tab-table" class="hidden space-y-5">
+      <!-- Category Rollup -->
+      <div class="bg-white rounded-xl border border-line shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-line flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-base text-ink">Stall Category Summary (113 Total Units)</h2>
+            <p class="text-xs text-muted">Live counts and collected advance rolled up by stall type</p>
+          </div>
+          <button onclick="exportCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ink text-white text-xs font-semibold hover:bg-[#443F39] transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Export All 113 to CSV
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-[#FAF8F4] text-muted border-b border-line">
+              <tr>
+                <th class="px-4 py-2.5 font-semibold">Stall Type</th>
+                <th class="px-4 py-2.5 font-semibold">Size</th>
+                <th class="px-4 py-2.5 font-semibold text-right">Base Price (+GST)</th>
+                <th class="px-4 py-2.5 font-semibold text-center">Total</th>
+                <th class="px-4 py-2.5 font-semibold text-center">Booked</th>
+                <th class="px-4 py-2.5 font-semibold text-center">Hold</th>
+                <th class="px-4 py-2.5 font-semibold text-center">Available</th>
+                <th class="px-4 py-2.5 font-semibold text-right">Advance Collected</th>
+              </tr>
+            </thead>
+            <tbody id="summary-tbody" class="divide-y divide-[#EFEAE2]"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Full Stall Table -->
+      <div class="bg-white rounded-xl border border-line shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-line flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="inventory-count-title" class="font-bold text-base text-ink">All Stalls (113 shown)</h2>
+            <p class="text-xs text-muted">Click any row to edit booking details • Overpayments are highlighted in teal</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="exportJSON()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sand text-ink border border-line text-xs font-semibold hover:bg-[#EAE3D8] transition">
+              <i data-lucide="file-json" class="w-3.5 h-3.5"></i> Backup JSON
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-[520px]">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-[#FAF8F4] text-muted border-b border-line sticky top-0 z-10">
+              <tr>
+                <th class="px-4 py-2 font-semibold">Stall #</th>
+                <th class="px-4 py-2 font-semibold">Dome</th>
+                <th class="px-4 py-2 font-semibold">Type</th>
+                <th class="px-4 py-2 font-semibold">Status</th>
+                <th class="px-4 py-2 font-semibold">Client / Brand</th>
+                <th class="px-4 py-2 font-semibold text-right">Agreed Base</th>
+                <th class="px-4 py-2 font-semibold text-right">Total (+GST)</th>
+                <th class="px-4 py-2 font-semibold text-right">Advance Paid</th>
+                <th class="px-4 py-2 font-semibold text-right">Balance / Extra Paid</th>
+              </tr>
+            </thead>
+            <tbody id="inventory-tbody" class="divide-y divide-[#EFEAE2]"></tbody>
+            <tfoot id="inventory-tfoot" class="bg-[#FAF8F4] border-t-2 border-line font-bold text-ink sticky bottom-0"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 3: ACTIVITY LOG ===================== -->
+    <section id="tab-log" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-line shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-line flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-base text-ink">Real-Time Activity Log</h2>
+            <p class="text-xs text-muted">Live feed of stall status, bulk bookings, and payment updates</p>
+          </div>
+          <button onclick="clearLocalLogs()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-muted border border-line hover:bg-sand">
+            Clear Local Log
+          </button>
+        </div>
+        <div id="log-container" class="divide-y divide-[#EFEAE2]"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== FLOATING MULTI-SELECT ACTION BAR ===================== -->
+  <div id="bulk-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 hidden w-[95%] max-w-2xl bg-ink text-white rounded-2xl shadow-2xl border border-[#4A453F] px-4 py-3 flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-accent flex items-center justify-center font-extrabold text-sm shrink-0" id="bulk-count">0</div>
+      <div>
+        <div class="text-xs font-bold leading-tight" id="bulk-title">0 stalls selected</div>
+        <div class="text-[11px] text-[#D8CFC2]" id="bulk-price">Base: ₹0 • Incl. 18% GST: ₹0</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <button type="button" onclick="clearSelection()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition">
+        Clear Selection
+      </button>
+      <button type="button" onclick="openBulkDrawer()" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#F3C69F] hover:bg-[#EBB68A] text-ink transition">
+        Book Selected Stalls
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================== SLIDE-OVER BOOKING DRAWER ===================== -->
+  <div id="drawer-overlay" class="fixed inset-0 z-50 hidden justify-end bg-[#2D2A26]/40 backdrop-blur-[1px]" onclick="if(event.target===this) closeDrawer()">
+    <div class="drawer-enter w-full max-w-md bg-white h-full shadow-2xl border-l border-line flex flex-col">
+      <!-- Drawer Header -->
+      <div class="p-5 border-b border-line flex items-start justify-between bg-[#FAF8F4]">
+        <div class="min-w-0 pr-2">
+          <div class="flex items-center gap-2">
+            <span id="d-color" class="w-3.5 h-3.5 rounded-[3px] border border-ink/20 shrink-0"></span>
+            <h3 id="d-title" class="text-lg font-extrabold text-ink truncate">Stall —</h3>
+            <span id="d-dome" class="text-[11px] px-2 py-0.5 rounded bg-[#E8E2D8] text-ink font-semibold shrink-0">—</span>
+          </div>
+          <p id="d-cat" class="text-xs text-muted mt-1">—</p>
+          <p id="d-base" class="text-xs text-accent font-semibold mt-0.5">—</p>
+        </div>
+        <button onclick="closeDrawer()" class="p-1.5 rounded-lg hover:bg-[#EAE3D8] text-muted shrink-0">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Read-Only Banner -->
+      <div id="readonly-banner" class="hidden px-5 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs font-medium flex items-center gap-2">
+        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+        <span>Read-only mode. Unlock Edit Mode with PIN to save changes.</span>
+      </div>
+
+      <!-- Drawer Form -->
+      <div class="flex-1 overflow-y-au
